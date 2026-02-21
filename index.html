@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>رافع الصور المباشر - Top4Top</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700&display=swap');
+        body {
+            font-family: 'Tajawal', sans-serif;
+            background-color: #f8fafc;
+        }
+        .drop-zone--over {
+            border-color: #2563eb !important;
+            background-color: #eff6ff !important;
+        }
+        .image-card:hover .delete-btn {
+            opacity: 1;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div class="max-w-4xl mx-auto">
+        <!-- Header -->
+        <header class="text-center mb-10">
+            <h1 class="text-3xl font-bold text-blue-700 mb-2">رافع الصور المباشر</h1>
+            <p class="text-gray-600">ارفع صورك مباشرة إلى Top4Top واستعرضها أو حملها هنا</p>
+        </header>
+
+        <!-- Upload Section -->
+        <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 mb-8">
+            <div id="dropZone" class="border-2 border-dashed border-gray-300 rounded-xl p-10 text-center cursor-pointer transition-all hover:border-blue-400 group">
+                <input type="file" id="fileInput" class="hidden" accept="image/*">
+                <div class="flex flex-col items-center">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-12 w-12 text-gray-400 group-hover:text-blue-500 mb-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                    </svg>
+                    <p class="text-lg font-medium text-gray-700">اسحب الصورة هنا أو اضغط للاختيار</p>
+                    <p class="text-sm text-gray-400 mt-1">يدعم الصور (JPG, PNG, GIF)</p>
+                </div>
+            </div>
+
+            <!-- Progress Bar -->
+            <div id="uploadProgress" class="hidden mt-4">
+                <div class="flex justify-between mb-1">
+                    <span class="text-sm font-medium text-blue-700" id="progressText">جاري الرفع عبر الوسيط...</span>
+                    <span class="text-sm font-medium text-blue-700" id="progressPercent">0%</span>
+                </div>
+                <div class="w-full bg-gray-200 rounded-full h-2.5">
+                    <div id="progressBar" class="bg-blue-600 h-2.5 rounded-full transition-all" style="width: 0%"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Gallery Section -->
+        <div class="mb-6 flex justify-between items-center">
+            <h2 class="text-xl font-bold text-gray-800">الصور المرفوعة مؤخراً</h2>
+            <button onclick="clearAll()" class="text-red-500 hover:text-red-700 text-sm font-medium">مسح السجل</button>
+        </div>
+
+        <div id="gallery" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            <!-- Images will appear here -->
+        </div>
+
+        <!-- Empty State -->
+        <div id="emptyState" class="text-center py-20 bg-white rounded-2xl border border-gray-100 shadow-sm">
+            <p class="text-gray-400">لا توجد صور حالياً. ابدأ برفع أول صورة!</p>
+        </div>
+    </div>
+
+    <script>
+        const fileInput = document.getElementById('fileInput');
+        const dropZone = document.getElementById('dropZone');
+        const uploadProgress = document.getElementById('uploadProgress');
+        const progressBar = document.getElementById('progressBar');
+        const progressPercent = document.getElementById('progressPercent');
+        
+        let images = JSON.parse(localStorage.getItem('my_images')) || [];
+
+        // استخدام وسيط لتجاوز CORS
+        const CORS_PROXY = "https://cors-anywhere.herokuapp.com/"; 
+        const TARGET_URL = "https://top4top.io/index.php";
+
+        // Setup Drop Zone
+        dropZone.addEventListener('click', () => fileInput.click());
+
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.classList.add('drop-zone--over');
+        });
+
+        ['dragleave', 'dragend'].forEach(type => {
+            dropZone.addEventListener(type, () => {
+                dropZone.classList.remove('drop-zone--over');
+            });
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('drop-zone--over');
+            if (e.dataTransfer.files.length) {
+                handleUpload(e.dataTransfer.files[0]);
+            }
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            if (fileInput.files.length) {
+                handleUpload(fileInput.files[0]);
+            }
+        });
+
+        async function handleUpload(file) {
+            if (!file.type.startsWith('image/')) {
+                showToast('الرجاء اختيار ملف صورة فقط');
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append('file_1_', file);
+            formData.append('submitr', '[ رفع الملفات ]');
+
+            uploadProgress.classList.remove('hidden');
+            progressBar.style.width = '0%';
+            progressPercent.innerText = '0%';
+
+            try {
+                const xhr = new XMLHttpRequest();
+                
+                xhr.upload.addEventListener('progress', (e) => {
+                    if (e.lengthComputable) {
+                        const percent = Math.round((e.loaded / e.total) * 100);
+                        progressBar.style.width = percent + '%';
+                        progressPercent.innerText = percent + '%';
+                    }
+                });
+
+                xhr.onreadystatechange = function() {
+                    if (xhr.readyState === 4) {
+                        if (xhr.status === 200) {
+                            const responseText = xhr.responseText;
+                            extractAndAddImage(responseText);
+                        } else if (xhr.status === 403) {
+                            showToast('خطأ 403: يرجى تفعيل الوصول للوسيط CORS Proxy');
+                            window.open("https://cors-anywhere.herokuapp.com/corsdemo", "_blank");
+                        } else {
+                            showToast('فشل الرفع. خطأ في الاتصال بالخادم');
+                        }
+                        uploadProgress.classList.add('hidden');
+                    }
+                };
+
+                xhr.open('POST', CORS_PROXY + TARGET_URL, true);
+                xhr.send(formData);
+
+            } catch (error) {
+                console.error(error);
+                showToast('حدث خطأ غير متوقع');
+                uploadProgress.classList.add('hidden');
+            }
+        }
+
+        function extractAndAddImage(html) {
+            const regex = /https?:\/\/[a-z0-9]+\.top4top\.io\/[a-z0-9_]+\.(jpg|jpeg|png|gif)/gi;
+            const matches = html.match(regex);
+
+            if (matches && matches.length > 0) {
+                const directLink = matches[0];
+                if (!images.includes(directLink)) {
+                    images.unshift(directLink);
+                    renderGallery();
+                    showToast('تم الرفع والإضافة بنجاح!');
+                }
+            } else {
+                showToast('تعذر العثور على الرابط المباشر آلياً');
+            }
+        }
+
+        async function downloadImage(url) {
+            try {
+                showToast('جاري تجهيز التحميل...');
+                const response = await fetch(CORS_PROXY + url);
+                const blob = await response.blob();
+                const blobUrl = window.URL.createObjectURL(blob);
+                
+                const link = document.createElement('a');
+                link.href = blobUrl;
+                // تسمية الملف بـ image.jpg بشكل افتراضي
+                link.download = `top4top_image_${Date.now()}.jpg`;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                window.URL.revokeObjectURL(blobUrl);
+            } catch (e) {
+                showToast('فشل التحميل، يرجى المحاولة لاحقاً');
+                console.error(e);
+            }
+        }
+
+        function renderGallery() {
+            const gallery = document.getElementById('gallery');
+            const emptyState = document.getElementById('emptyState');
+            gallery.innerHTML = '';
+
+            if (images.length === 0) {
+                emptyState.classList.remove('hidden');
+            } else {
+                emptyState.classList.add('hidden');
+                images.forEach((imgUrl, index) => {
+                    const card = document.createElement('div');
+                    card.className = 'image-card relative bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden group';
+                    card.innerHTML = `
+                        <img src="${imgUrl}" alt="Uploaded" class="w-full h-48 object-cover" onerror="this.src='https://via.placeholder.com/400x300?text=Image+Expired'">
+                        <div class="p-3 flex justify-between items-center bg-gray-50">
+                            <div class="flex gap-3">
+                                <button onclick="copyToClipboard('${imgUrl}')" class="text-xs text-blue-600 font-bold hover:underline">نسخ</button>
+                                <button onclick="downloadImage('${imgUrl}')" class="flex items-center gap-1 text-xs text-green-600 font-bold hover:underline">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                                    </svg>
+                                    تحميل JPG
+                                </button>
+                            </div>
+                            <button onclick="removeImage(${index})" class="delete-btn opacity-0 transition-opacity absolute top-2 right-2 bg-red-500 text-white p-2 rounded-full shadow-sm">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                </svg>
+                            </button>
+                        </div>
+                    `;
+                    gallery.appendChild(card);
+                });
+            }
+            localStorage.setItem('my_images', JSON.stringify(images));
+        }
+
+        function removeImage(index) {
+            images.splice(index, 1);
+            renderGallery();
+        }
+
+        function clearAll() {
+            if (confirm('هل تريد مسح سجل الصور؟')) {
+                images = [];
+                renderGallery();
+            }
+        }
+
+        function copyToClipboard(text) {
+            const dummy = document.createElement("textarea");
+            document.body.appendChild(dummy);
+            dummy.value = text;
+            dummy.select();
+            document.execCommand("copy");
+            document.body.removeChild(dummy);
+            showToast('تم نسخ الرابط المباشر!');
+        }
+
+        function showToast(msg) {
+            const toast = document.createElement('div');
+            toast.className = 'fixed bottom-8 left-1/2 -translate-x-1/2 bg-gray-900 text-white px-8 py-3 rounded-full shadow-xl z-50 text-sm';
+            toast.innerText = msg;
+            document.body.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                setTimeout(() => toast.remove(), 500);
+            }, 2500);
+        }
+
+        renderGallery();
+    </script>
+</body>
+</html>
